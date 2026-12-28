@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en" data-kind="%KIND%"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>%TV% remote</title>
+<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="icon" href="/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="TV Remote"><meta name="theme-color" content="#1b1815">
+<style>
+@font-face{font-family:Lexend;font-weight:300;src:url(@F300@) format("woff2")}
+@font-face{font-family:Lexend;font-weight:400;src:url(@F400@) format("woff2")}
+@font-face{font-family:Lexend;font-weight:500;src:url(@F500@) format("woff2")}
+:root{--bg0:#171411;--bg1:#221d18;--bg2:#3a2c22;--ink:#f3eadb;--soft:#c4b6a3;--glass:#f3eadb12;--press:#f3eadb2b;--edge:#f3eadb26;--orb:#dc6a34;--hot:#ffd9c2;--lit:#f0a27a;--on:#2a140a;
+--leaf:#5c9471;--leaf-light:#8dba99;--leaf-deep:#3f7355;--leaf-deep-light:#62977a;--leaf-rib:#e3efe1;--stem:#4f7a60;--pot:#cf9670;--pot-shade:#b97d58;--pot-rim:#dcab8a;--soil:#5a4636;--bloom:#f2b655;--bloom-eye:#c57a2f}
+:root.game{--bg0:#030504;--bg1:#07120b;--bg2:#0f3319;--ink:#e2ffea;--soft:#9fcfae;--glass:#4dff8812;--press:#4dff8833;--edge:#4dff8838;--orb:#2fd15a;--hot:#d8ffe4;--lit:#4dff88;--on:#04140a;
+--leaf:#12572a;--leaf-light:#1f8a42;--leaf-deep:#0b3a1c;--leaf-deep-light:#14602d;--leaf-rib:#7dffa5;--stem:#1c7a3a;--pot:#1a211c;--pot-shade:#0f1411;--pot-rim:#27332b;--soil:#050805;--bloom:#7dffa5;--bloom-eye:#2fd15a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overscroll-behavior:none}
+body{background:var(--bg0);color:var(--ink);font:400 16px/1.35 Lexend,system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+.hidden{display:none!important}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;touch-action:manipulation;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--lit);outline-offset:2px}
+svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#app{position:relative;height:100dvh;max-width:480px;margin:auto;display:flex;flex-direction:column;gap:clamp(8px,1.6vh,16px);overflow:hidden;
+padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 14px);background:radial-gradient(110% 55% at 50% 42%,var(--bg2),var(--bg1) 55%,var(--bg0))}
+header{display:flex;align-items:center;gap:12px}
+header div{flex:1;min-width:0}
+#grid{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;-webkit-mask:radial-gradient(75% 45% at 50% 46%,#000,transparent);mask:radial-gradient(75% 45% at 50% 46%,#000,transparent)}
+header,#shelf,#need{position:relative;z-index:1}
+#time{font-weight:300;font-size:46px;line-height:1.08;letter-spacing:-.03em;font-variant-numeric:tabular-nums}#time small{font-weight:500;font-size:14px;letter-spacing:.08em;margin-left:6px;color:var(--soft)}
+#tvName{color:var(--soft);font-weight:500;font-size:12px;letter-spacing:.2em;text-transform:uppercase;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#appName{color:var(--soft);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.round{width:52px;height:52px;border-radius:50%;background:var(--glass);border:1px solid var(--edge);display:grid;place-items:center;position:relative;flex:none;touch-action:none}
+#power::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:3px solid var(--lit);opacity:0;transform:scale(.8)}
+#power.holding::after{opacity:1;transform:none;transition:transform .85s linear,opacity .2s}
+.round.news{border-color:var(--lit);color:var(--lit)}
+#need{display:flex;align-items:center;gap:12px;text-align:left;width:100%;padding:12px 16px;border-radius:16px;background:var(--lit);color:var(--on);font-size:15px;font-weight:500}
+#shelf{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:4px 16px;flex:none}
+#shelf::-webkit-scrollbar{display:none}
+.tile{flex:none;width:112px;aspect-ratio:16/9;border-radius:12px;background:var(--glass) center/cover no-repeat;border:1px solid var(--edge);display:grid;place-items:center;font-size:13px;font-weight:500;overflow:hidden;text-align:center;padding:4px}
+.tile.icon{background-size:auto 70%}.tile.art{color:transparent}
+.tile:active{filter:brightness(1.25)}
+#xbox{background:var(--orb);color:var(--on);border-color:var(--hot);font-size:15px;box-shadow:0 0 22px var(--orb)}
+main{flex:1;min-height:0;position:relative;display:grid;place-items:center;container-type:size}
+.plant{position:absolute;bottom:calc(-1*clamp(8px,1.6vh,16px));overflow:visible;pointer-events:none}
+#fern{left:-46px;width:124px;height:124px}#vine{right:-15px;width:44px;height:187px}
+.hang{position:absolute;top:-24px;height:min(58cqh,215px);width:62px;overflow:visible;pointer-events:none;transform-origin:50% 0;animation:sway 9s ease-in-out infinite alternate}
+#hl{left:-24px}#hr{right:-24px;animation-delay:-4s}@keyframes sway{from{transform:rotate(-1.2deg)}to{transform:rotate(1.4deg)}}
+#axis{position:absolute;left:-16px;right:-16px;top:50%;width:calc(100% + 32px);height:12px;margin-top:-6px;pointer-events:none}
+#pad{position:relative;width:min(300px,100cqh,86cqw);aspect-ratio:1}
+#pad>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.dir{position:absolute;inset:0;border-radius:50%;touch-action:none;display:grid}
+.dir svg{width:30px;height:30px}
+.dir.on{background:var(--press)}
+#u{clip-path:polygon(50% 50%,0 0,100% 0);justify-content:center;align-items:start;padding-top:7%}
+#d{clip-path:polygon(50% 50%,0 100%,100% 100%);justify-content:center;align-items:end;padding-bottom:7%}
+#l{clip-path:polygon(50% 50%,0 0,0 100%);justify-content:start;align-items:center;padding-left:7%}
+#r{clip-path:polygon(50% 50%,100% 0,100% 100%);justify-content:end;align-items:center;padding-right:7%}
+#ok{position:absolute;inset:24%;border-radius:50%;touch-action:none;display:grid;place-items:center;font-weight:400;font-size:20px;letter-spacing:.22em;text-indent:.22em;
+background:none}
+#orb{position:absolute;inset:-4%;width:108%;height:108%;pointer-events:none}
+.hang,.plant{will-change:transform}
+@media(prefers-reduced-motion:reduce){.hang{animation:none}}
+#app main,#shelf,#panel{transition:opacity .45s}#app.off #shelf,#app.off #panel{opacity:.35}#app.off .plant,#app.off .hang{opacity:.45}#app.off .dir,#app.off #ok{opacity:.35}
+#app.off #power{border-color:var(--lit);color:var(--lit)}.plant,.hang,.dir,#ok{transition:opacity .45s}
+#panel{position:relative;background:color-mix(in srgb,var(--bg1) 82%,var(--ink) 7%);border:1px solid var(--edge);border-radius:26px;padding:10px;display:grid;gap:8px}
+.row{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
+.key{height:clamp(46px,6.6vh,58px);border-radius:18px;background:var(--glass);display:flex;align-items:center;justify-content:center;gap:9px;font-size:15px;touch-action:none}
+.key.on,.round.on{background:var(--press)}
+.stack{flex-direction:column;gap:1px;font-size:13px;height:clamp(52px,7.4vh,62px)}
+#volrow{grid-auto-columns:auto;grid-template-columns:64px 1fr 64px 56px;grid-auto-flow:row}
+#vol{white-space:nowrap;display:grid;align-content:center;gap:7px;text-align:center;font-size:13px;color:var(--soft);font-variant-numeric:tabular-nums}
+#vol b{display:block;height:5px;border-radius:9px;background:var(--glass);overflow:hidden}#vol i{display:block;height:100%;width:0;background:var(--lit);border-radius:9px;transition:width .15s}
+.main .key{background:color-mix(in srgb,var(--orb) 26%,transparent)}
+.main .key.want{background:var(--lit);color:var(--on)}
+.scrim{position:fixed;inset:0;background:#0009;display:flex;align-items:end;justify-content:center;z-index:5}
+.sheet{width:100%;max-width:480px;max-height:86dvh;overflow-y:auto;background:var(--bg1);border:1px solid var(--edge);border-bottom:0;border-radius:26px 26px 0 0;padding:20px 18px calc(env(safe-area-inset-bottom) + 20px);display:grid;gap:14px;animation:up .22s cubic-bezier(.2,.8,.2,1)}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+.top{display:flex;align-items:center;justify-content:space-between}h2{margin:0;font-weight:400;font-size:21px}
+p{margin:0;color:var(--soft);font-size:15px;max-width:44ch}
+#apps{display:grid;grid-template-columns:repeat(3,1fr);gap:16px 10px;font-size:13px;text-align:center}
+#apps button{display:grid;gap:6px;justify-items:center;align-content:start}#apps .tile{width:100%}
+.in{display:flex;align-items:center;gap:14px;width:100%;min-height:64px;padding:10px 16px;border-radius:18px;background:var(--glass);text-align:left}
+.in span{flex:1}.in small{display:block;color:var(--soft);font-size:13px}.in em{font-style:normal;font-size:13px;color:var(--soft)}
+.in.live em{color:var(--lit)}
+input{width:100%;height:56px;border-radius:18px;border:1px solid var(--edge);background:var(--bg0);color:var(--ink);font:400 18px Lexend,system-ui;padding:0 18px;-webkit-user-select:text;user-select:text}
+input::placeholder{color:var(--soft)}
+.code{font-size:28px;letter-spacing:.3em;text-align:center}
+.go{height:56px;width:100%;border-radius:18px;background:var(--lit);color:var(--on);font-weight:500}.go:disabled{opacity:.45}
+.quiet{height:48px;color:var(--lit)}
+.note{min-height:21px;color:var(--lit)}
+#pair{position:fixed;inset:0;z-index:6;background:radial-gradient(90% 50% at 50% 22%,var(--bg2),var(--bg1) 60%,var(--bg0));display:grid;align-content:center;justify-items:center;text-align:center;gap:16px;padding:24px}
+#pair>*{max-width:340px}#pair h1{font-weight:300;font-size:30px;margin:0}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 24px);transform:translateX(-50%);background:var(--ink);color:var(--bg0);padding:12px 18px;border-radius:16px;font-size:15px;z-index:9;width:max-content;max-width:88vw;text-align:center}
+.jv-leaf__body{fill:var(--leaf)}.jv-leaf__light{fill:var(--leaf-light)}.jv-leaf__rib{fill:none;stroke:var(--leaf-rib);stroke-width:.8;opacity:.7}
+.jv-plant__frond--deep .jv-leaf__body{fill:var(--leaf-deep)}.jv-plant__frond--deep .jv-leaf__light{fill:var(--leaf-deep-light)}
+.jv-plant__stem{fill:none;stroke:var(--stem);stroke-width:2.6;stroke-linecap:round}.jv-plant__pot{fill:var(--pot)}.jv-plant__pot2{fill:var(--pot-shade)}.jv-plant__pot3{fill:var(--pot-rim)}.jv-plant__soil{fill:var(--soil)}
+.jv-plant__petal{fill:var(--bloom)}.jv-plant__eye{fill:var(--bloom-eye)}.jv-plant__wash,.jv-plant__shade{display:none}
+@media(max-height:640px){#shelf .tile{width:92px}.dir svg{width:20px;height:20px}.plant,.hang{display:none}#time{display:none}}@media(max-height:740px){#time{font-size:32px}#fern{width:96px;height:96px;left:-36px}#vine{width:32px;height:136px}}
+</style></head><body>
+<div id="app" class="hidden">
+ <svg id="grid" aria-hidden="true"><defs><pattern id="gp" width="30" height="30" patternUnits="userSpaceOnUse"><path d="M30 0H0V30" fill="none" stroke="var(--ink)" stroke-opacity=".07"/></pattern></defs><rect width="100%" height="100%" fill="url(#gp)"/></svg>
+ <header><div><div id="tvName">%TV%</div><div id="time"><span id="clock"></span><small id="ampm"></small></div><div id="appName" role="status">Connecting…</div></div>
+  <button class="round" id="fixBtn" aria-label="Something stuck?"><svg class="i"><path d="M19.500 12a7.500 7.500 0 1 1-2.300-5.400M19.800 3.800v4.400h-4.400"/></svg></button>
+  <button class="round" id="power" aria-label="Power. Hold to turn off"><svg class="i"><path d="M12 3.5v8M6.6 6.9a7.6 7.6 0 1 0 10.8 0"/></svg></button></header>
+ <button id="need" class="hidden"><span>Arrows need one quick step for apps like Netflix and YouTube. Tap to do it.</span></button>
+ <div id="shelf"></div>
+ <main>
+  <svg id="axis" preserveAspectRatio="none" viewBox="0 0 390 12"><path d="M0 6H48M342 6H390" stroke="var(--ink)" stroke-opacity=".3"/><path d="M8 0V6M20 3V6M32 3V6M382 0V6M370 3V6M358 3V6" stroke="var(--ink)" stroke-opacity=".3"/></svg>
+  <svg class="hang" id="hl" viewBox="-20 200 160 560" preserveAspectRatio="xMinYMin meet">@V0@@V1@</svg><svg class="hang" id="hr" viewBox="1784 240 160 560" preserveAspectRatio="xMaxYMin meet">@V2@@V3@</svg>
+  <svg class="plant" id="fern" viewBox="0 0 300 300">@FERN@</svg><svg class="plant" id="vine" viewBox="0 30 96 407">@VINE@</svg>
+  <div id="pad"><svg viewBox="0 0 300 300" fill="none" stroke="var(--ink)">
+    <circle cx="150" cy="150" r="148" fill="var(--glass)" stroke="var(--edge)"/>
+</svg><canvas id="orb"></canvas>
+   <button class="dir" id="u" data-key="up" data-repeat aria-label="Up"><svg class="i"><path d="M5 15l7-7 7 7"/></svg></button>
+   <button class="dir" id="d" data-key="down" data-repeat aria-label="Down"><svg class="i"><path d="M5 9l7 7 7-7"/></svg></button>
+   <button class="dir" id="l" data-key="left" data-repeat aria-label="Left"><svg class="i"><path d="M15 5l-7 7 7 7"/></svg></button>
+   <button class="dir" id="r" data-key="right" data-repeat aria-label="Right"><svg class="i"><path d="M9 5l7 7-7 7"/></svg></button>
+   <button id="ok" data-key="ok">OK</button></div>
+ </main>
+ <div id="panel">
+  <div class="row"><button class="key" data-key="back"><svg class="i"><path d="M9 6L4 11l5 5M4 11h10a5.5 5.5 0 0 1 0 11h-2" transform="translate(0 -2)"/></svg>Back</button>
+   <button class="key" data-key="home"><svg class="i"><path d="M4 11l8-7 8 7v8.5a.5.5 0 0 1-.5.5H15v-6H9v6H4.500a.5.5 0 0 1-.5-.5z"/></svg>Home</button>
+   <button class="key" id="inBtn"><svg class="i"><path d="M13 4h6v16h-6M3 12h11M10 8l4 4-4 4"/></svg>Inputs</button></div>
+  <div class="row" id="volrow"><button class="key" data-key="vol_down" data-repeat aria-label="Volume down"><svg class="i"><path d="M6 12h12"/></svg></button>
+   <div id="vol"><span id="volText">Volume</span><b><i></i></b></div>
+   <button class="key" data-key="vol_up" data-repeat aria-label="Volume up"><svg class="i"><path d="M6 12h12M12 6v12"/></svg></button>
+   <button class="key" id="mute" data-key="mute" aria-label="Mute"><svg class="i"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5"/></svg></button></div>
+  <div class="row"><button class="key" data-key="rewind" data-repeat aria-label="Rewind"><svg class="i"><path d="M11 6l-7 6 7 6zM20 6l-7 6 7 6z"/></svg></button>
+   <button class="key" data-key="play_pause" aria-label="Play or pause"><svg class="i"><path d="M4 5.500v13l9-6.500zM16.500 6v12M20.500 6v12"/></svg></button>
+   <button class="key" data-key="forward" data-repeat aria-label="Fast forward"><svg class="i"><path d="M13 6l7 6-7 6zM4 6l7 6-7 6z"/></svg></button></div>
+  <div class="row main"><button class="key stack" id="appsBtn"><svg class="i"><path d="M4 5h6.500v5.500H4zM13.500 5H20v5.500h-6.500zM4 13.500h6.500V19H4zM13.500 13.500H20V19h-6.500z"/></svg>All apps</button>
+   <button class="key stack" id="findBtn"><svg class="i"><path d="M12 3.500a2.700 2.700 0 0 1 2.700 2.700v5.300a2.700 2.700 0 0 1-5.400 0V6.200A2.700 2.700 0 0 1 12 3.500zM6 11.200a6 6 0 0 0 12 0M12 17.200v3.300"/></svg>Talk</button>
+   <button class="key stack" id="typeBtn"><svg class="i"><path d="M3 6.500h18v11H3zM7 10.500h.01M12 10.500h.01M17 10.500h.01M8 14h8"/></svg>Type</button></div>
+ </div>
+</div>
+<div class="scrim hidden" id="appsS"><div class="sheet"><div class="top"><h2>All apps</h2><button class="quiet" data-close>Close</button></div><div id="apps"></div></div></div>
+<div class="scrim hidden" id="inS"><div class="sheet"><div class="top"><h2>Switch input</h2><button class="quiet" data-close>Close</button></div><div id="inputs" style="display:grid;gap:8px"></div></div></div>
+<div class="scrim hidden" id="findS"><form class="sheet"><div class="top"><h2>Ask Google</h2><button type="button" class="quiet" data-close>Close</button></div>
+ <p>Tap the microphone on your keyboard and say it. It goes to the TV when you stop talking.</p>
+ <input id="findIn" enterkeyhint="send" autocomplete="off" placeholder="Play Suits on Netflix" aria-label="Ask Google"><button class="go">Send to the TV</button><p class="note" id="findNote" role="status"></p></form></div>
+<div class="scrim hidden" id="typeS"><form class="sheet"><div class="top"><h2>Type on the TV</h2><button type="button" class="quiet" data-close>Close</button></div>
+ <p>Pick the search box on the TV, then type here. Letters show up on the TV as you go.</p>
+ <input id="typeIn" enterkeyhint="go" autocomplete="off" autocapitalize="off" placeholder="Start typing" aria-label="Text for the TV"><button class="go">Enter</button><p class="note" id="typeNote" role="status"></p></form></div>
+<div class="scrim hidden" id="fixS"><div class="sheet"><div class="top"><h2>More</h2><button class="quiet" data-close>Close</button></div>
+ <button class="in" id="jar"><span><b id="jarT" style="font-weight:inherit">Turn our TV look off</b><small id="jarWhy">Back to Google's home screen, no Shorts limit. The remote keeps working</small></span></button>
+ <button class="in" id="fresh"><span>Start fresh<small>Closes every app, reconnects the remote and goes Home</small></span></button>
+ <button class="in" id="upd"><span>Update the TV<small id="updWhy">Checks for new fixes from De Wet</small></span></button>
+ <button class="in" id="addR"><span>Add a real remote<small>Opens the TV's Bluetooth page. Hold Home on a Fire TV remote for 10 seconds</small></span></button>
+ <button class="in" id="again2"><span>Set up the arrows again<small id="linkWhy">For apps like Netflix and YouTube</small></span></button></div></div>
+<div class="scrim hidden" id="linkS"><form class="sheet"><div class="top"><h2>One quick step for the arrows</h2><button type="button" class="quiet" data-close>Later</button></div>
+ <p id="linkText">Netflix, YouTube and other apps only listen to real button presses, and the TV has to allow them once. It shows a 6-character code; type it here. That covers every phone in the house.</p>
+ <button type="button" class="go" id="linkAsk">Show the code on the TV</button>
+ <input id="linkIn" class="code hidden" maxlength="6" autocomplete="off" autocapitalize="characters" aria-label="Code on the TV"><button class="go hidden" id="linkGo">Done</button><p class="note" id="linkNote" role="status"></p></form></div>
+<form id="pair" class="hidden"><h1>Jarvis Remote</h1><p>The TV is showing a 6-digit PIN in its corner. Type it here. This phone remembers it.</p>
+ <input id="pin" class="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" aria-label="PIN on the TV"><p class="note" id="pairNote" role="status"></p><button type="button" class="quiet" id="again">Show the PIN again</button></form>
+<div id="toast" class="hidden" role="status"></div>
+<script>(()=>{
+const $=i=>document.getElementById(i),show=(e,on)=>e.classList.toggle("hidden",!on),K="jarvis-remote-key";
+let key=null;try{key=localStorage.getItem(K)}catch(e){}
+let tt;const toast=m=>{const t=$("toast");t.textContent=m;show(t,1);clearTimeout(tt);tt=setTimeout(()=>show(t,0),2800)};
+const buzz=()=>navigator.vibrate&&navigator.vibrate(8);
+const LOST="Can't reach the TV. Check this phone is on the home Wi-Fi.";
+async function raw(path,body){const o={headers:{"X-Webmote-Key":key||""}};if(body!==undefined){o.method="POST";o.headers["Content-Type"]="application/json";o.body=JSON.stringify(body)}return fetch(path,o)}
+async function api(path,body){const r=await raw(path,body);if(r.status===401){unpair();throw Error("unpaired")}return r}
+const post=async(p,b)=>(await api(p,b)).json();
+/* the orb: the TV's own pictures, eased from state to state */
+const orb=(()=>{const A=@ART@,SPAN={sphere:.7362,glow:.9652,beam:.9681,core:.3681,arcs_a:.3971,arcs_b:.5507,outer:.5884,dots:.658,hash:.571},O=Object.keys(SPAN);
+ const cv=$("orb"),g=cv.getContext("2d"),img={},gr={},al={},an={},ex={};O.forEach(k=>{al[k]=an[k]=ex[k]=0;const i=img[k]=new Image;i.onload=()=>{if(!/glow|beam|ticks|sphere/.test(k))return;const c=document.createElement("canvas");c.width=i.width;c.height=i.height;const x=c.getContext("2d");x.drawImage(i,0,0);const d=x.getImageData(0,0,c.width,c.height),q=d.data;for(let n=0;n<q.length;n+=4){const a=q[n],b=q[n+1],e=q[n+2];q[n]=.35*b+.35*e;q[n+1]=a;q[n+2]=.6*e}x.putImageData(d,0,0);gr[k]=c};i.src=A[k]});
+ let on=true,kick=0,wind=0,sec=0,last=0,green=0,flash=-9,ripple=-9,push=[0,0],nudge=[0,0],thinkTill=0,skip=false;const still=matchMedia("(prefers-reduced-motion: reduce)").matches;
+ const ease=(d,t)=>1-Math.exp(-d/t),wave=(t,h)=>.5+.5*Math.sin(t*h*6.2832),fade=(k,w,d)=>al[k]+=(w-al[k])*ease(d,w>al[k]?.12:.32),spin=(k,b,w,d)=>{ex[k]+=(w-ex[k])*ease(d,.3);an[k]=(an[k]+(b+ex[k])*d)%360};
+ function frame(t){requestAnimationFrame(frame);if(document.hidden||!cv.clientWidth)return;const calm=kick<.02&&Math.abs(wind)<.02&&sec-flash>1.2&&sec-ripple>1&&t>thinkTill;if(calm&&(skip=!skip))return;
+  const d=last?Math.min(.1,(t-last)/1000):.016;last=t;sec+=d;const k=Math.min(3,devicePixelRatio||1),W=Math.round(cv.clientWidth*k);if(cv.width!==W)cv.width=cv.height=W;
+  const think=t<thinkTill,game=document.documentElement.classList.contains("game")?1:0;green+=(game-green)*ease(d,.25);kick*=Math.exp(-d/.22);wind+=(0-wind)*ease(d,.38);for(const i of[0,1])nudge[i]+=(push[i]*kick-nudge[i])*ease(d,.05);
+  fade("sphere",on?0:1,d);fade("glow",on?.46+.07*wave(sec,.12)+(think?.25*wave(sec,.8):0):0,d);fade("beam",on?Math.max(kick*.9,green*.35,.10):0,d);fade("core",on?1:0,d);for(const n of["arcs_a","arcs_b","outer","dots"])fade(n,on?1:0,d);fade("hash",on?.45+.5*kick:0,d);
+  if(!still){const w=wind+kick*.35+(think?.25:0);spin("arcs_a",20,520*w,d);spin("arcs_b",-12,-380*w,d);spin("outer",6,260*w,d);spin("dots",-8,-160*w,d);spin("sphere",5,0,d)}
+  g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,W,W);g.translate(W/2+nudge[0]*W*.012,W/2+nudge[1]*W*.012);
+  const rings=(.84+.16*al.core)*(1-.05*kick),lay=(n,a,z)=>{const p=img[n];if(a<.004||!p.complete||!p.naturalWidth)return;const h=W*SPAN[n]*z/2*1.02;g.save();g.rotate(an[n]*Math.PI/180);const q=gr[n];if(!q||green<.99){g.globalAlpha=Math.min(1,a);g.drawImage(p,-h,-h,2*h,2*h)}if(q&&green>.01){g.globalAlpha=Math.min(1,a)*green;g.drawImage(q,-h,-h,2*h,2*h)}g.restore()};
+  for(const n of O)lay(n,al[n],n==="sphere"?.82:n==="core"?1-.03*kick:rings);
+  const f=(sec-flash)/.5;if(f>=0&&f<1)lay("beam",f<.18?f/.18:1-(f-.18)/.82,.98+.09*f);
+  const q=(sec-ripple)/.55;if(q>=0&&q<1){g.globalAlpha=.55*(1-q)*(1-q);g.lineWidth=W*.008*(1-q)+1;g.strokeStyle=green>.5?"#4dff88":"#f0a27a";g.beginPath();g.arc(0,0,W*(.19+.27*(1-(1-q)**3)),0,7);g.stroke()}}
+ requestAnimationFrame(frame);const dir={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
+ return{hit(k){kick=1;push=dir[k]||[0,0];if(k==="ok"||k==="home")ripple=sec},power(v){if(v===on)return;on=v;if(v){flash=ripple=sec;wind=1}else{wind=-.7;kick=0}},think(){thinkTill=performance.now()+2500}}})();
+/* pairing */
+const showPin=()=>raw("/api/pair/show",{}).catch(()=>{$("pairNote").textContent=LOST});
+function unpair(){key=null;try{localStorage.removeItem(K)}catch(e){}show($("app"),0);show($("pair"),1);$("pin").value="";showPin()}
+$("again").onclick=()=>{$("pairNote").textContent="";showPin();$("pin").focus()};
+let pairing=false;
+async function pair(){if(pairing||$("pin").value.length!==6)return;pairing=true;$("pairNote").textContent="Checking…";
+ try{const j=await(await raw("/api/pair",{pin:$("pin").value})).json();
+  if(j.key){key=j.key;try{localStorage.setItem(K,key)}catch(e){}$("pairNote").textContent="";start()}
+  else{$("pairNote").textContent=j.wait?`Too many tries. Wait ${j.wait} seconds.`:(j.error||"That didn't work.");$("pin").value="";$("pin").focus()}
+ }catch(e){$("pairNote").textContent=LOST}pairing=false}
+$("pin").oninput=e=>{e.target.value=e.target.value.replace(/\D/g,"").slice(0,6);pair()};
+$("pair").onsubmit=e=>{e.preventDefault();pair()};
+/* keys */
+/* presses line up and go in order, several at a time if they come faster than the network */
+let line=[],sending=false;
+function press(k){buzz();orb.hit(k);if(line.length<60)line.push(k);send()}
+async function flush(){if(sending)return;sending=true;while(line.length){const now=line.splice(0,line.length);
+ try{const j=await post("/api/keys",{keys:now.join(",")});if(j.real===false&&now.some(k=>/^(up|down|left|right|ok)$/.test(k))&&!/^com\.(gathin|dewetluus)|settings|launcherx/.test(front)&&!asked){asked=true;setup()}}
+ catch(e){line=[];if(e.message!=="unpaired")offline()}
+ if(now.some(k=>/^vol|mute/.test(k)))setTimeout(poll,250)}sending=false}
+const send=()=>{flush()};
+document.querySelectorAll("[data-key]").forEach(b=>{const k=b.dataset.key,rep="repeat"in b.dataset;let a,c;
+ const stop=()=>{clearTimeout(a);clearInterval(c);b.classList.remove("on")};
+ b.addEventListener("pointerdown",e=>{if(e.button)return;b.classList.add("on");press(k);if(rep)a=setTimeout(()=>{c=setInterval(()=>press(k),130)},420)});
+ for(const v of["pointerup","pointercancel","pointerleave"])b.addEventListener(v,stop);
+ b.addEventListener("contextmenu",e=>e.preventDefault());b.addEventListener("click",e=>{if(e.detail===0)press(k)})});
+let screenOn=true,link="ready",front="",why="",upd="",asked=false,hold,fired=false,sure=0;const power=on=>{screenOn=on;sure=Date.now()+7000;$("app").classList.toggle("off",!on);orb.power(on);$("appName").textContent=on?"Waking up…":"The TV is off. Tap power to turn it on."};const pw=$("power");
+pw.addEventListener("pointerdown",()=>{fired=false;if(!screenOn)return;pw.classList.add("holding");hold=setTimeout(()=>{fired=true;pw.classList.remove("holding");press("off");power(false)},900)});
+for(const v of["pointerup","pointercancel","pointerleave"])pw.addEventListener(v,()=>{clearTimeout(hold);pw.classList.remove("holding")});
+pw.addEventListener("contextmenu",e=>e.preventDefault());
+pw.addEventListener("click",()=>{if(fired){fired=false;return}if(screenOn)toast("Hold the button to turn the TV off");else{press("on");power(true);setTimeout(poll,1500)}});
+const map={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right",Enter:"ok",Backspace:"back",Escape:"back",h:"home","+":"vol_up","=":"vol_up","-":"vol_down",m:"mute"," ":"play_pause"};
+document.addEventListener("keydown",e=>{const open=document.querySelector(".scrim:not(.hidden)");if(open){if(e.key==="Escape")close();return}
+ if(!key||/INPUT|BUTTON/.test(e.target.tagName)&&/Enter| /.test(e.key)||e.target.tagName==="INPUT"||e.metaKey||e.ctrlKey||e.altKey)return;const k=map[e.key];if(k){e.preventDefault();press(k)}});
+/* clock */
+const tick=()=>{const d=new Date,h=d.getHours();$("clock").textContent=(h%12||12)+":"+String(d.getMinutes()).padStart(2,"0");$("ampm").textContent=h<12?"AM":"PM"};tick();setInterval(tick,5000);
+/* status */
+let game="";
+function offline(){$("appName").textContent="Can't reach the TV"}
+async function poll(){if(!key||document.hidden)return;try{const s=await(await api("/api/status")).json();
+ const is=s.screen!==false;if(is===screenOn)sure=0;else if(Date.now()>sure){screenOn=is;$("app").classList.toggle("off",!is);orb.power(is)}link=s.link||"ready";why=s.linkProblem||"";upd=s.update||"";$("fixBtn").classList.toggle("news",upd==="ready");front=s.pkg||"";if(link==="ready")asked=false;$("typeBtn").classList.toggle("want",!!s.typing);$("tvName").textContent=s.tv||"TV";if(!sure)$("appName").textContent=screenOn?((s.app||"Connected")+(/youtube/i.test(s.app||"")?`, ${Math.min(10,s.shorts||0)} of 10 min Shorts`:"")):"The TV is off. Tap power to turn it on.";
+ show($("need"),link==="off"||link==="lost");$("vol").querySelector("i").style.width=(s.muted||!s.max?0:100*s.volume/s.max)+"%";$("volText").textContent=s.muted?"Muted":"Volume "+s.volume;$("mute").classList.toggle("on",!!s.muted);
+ if((s.jarvis!==false)!==jarvis){jarvis=s.jarvis!==false;jar()}if((s.console||"")!==game){game=s.console||"";document.documentElement.classList.toggle("game",!!game);document.querySelector("meta[name=theme-color]").content=game?"#030504":"#1b1815";xbox()}
+}catch(e){if(e.message!=="unpaired")offline()}}
+setInterval(poll,4000);document.addEventListener("visibilitychange",poll);
+/* apps */
+const FAV=[/netflix/,/amazonvideo/,/com\.cbs/,/disney/,/bellmedia/,/youtube\.tv$/];let apps=null;
+function tile(a){const t=document.createElement("div");t.className="tile";t.textContent=a.label;
+ a.art??=api("/api/icon/"+encodeURIComponent(a.pkg)).then(r=>r.ok?r.blob():null).then(b=>b&&URL.createObjectURL(b)).catch(()=>null);
+ a.art.then(u=>{if(!u)return;const i=new Image;i.onload=()=>{t.classList.add("art");if(i.width<i.height*1.4)t.classList.add("icon");t.style.backgroundImage=`url(${u})`};i.src=u});return t}
+async function launch(a){close();buzz();try{const j=await post("/api/launch",{pkg:a.pkg});if(!j.ok)toast(a.label+" didn't open.");setTimeout(poll,900)}catch(e){toast(LOST)}}
+function xbox(){const old=$("xbox");if(old)old.remove();if(!game)return;const b=document.createElement("button");b.id="xbox";b.className="tile";b.textContent="Play Xbox";b.onclick=()=>go(game);$("shelf").prepend(b);$("shelf").scrollLeft=0}
+async function load(){if(apps)return apps;const l=await(await api("/api/apps")).json();apps=l;const s=$("shelf");s.textContent="";
+ for(const f of FAV){const a=l.find(x=>f.test(x.pkg));if(!a)continue;const b=document.createElement("button"),t=tile(a);b.setAttribute("aria-label",a.label);b.append(t);b.onclick=()=>launch(a);s.append(b)}xbox();return l}
+$("appsBtn").onclick=async()=>{show($("appsS"),1);const box=$("apps");if(box.childElementCount)return;box.textContent="Loading…";
+ try{const l=await load();box.textContent="";for(const a of l){const b=document.createElement("button"),n=document.createElement("span");n.textContent=a.label;b.append(tile(a),n);b.onclick=()=>launch(a);box.append(b)}}catch(e){box.textContent=LOST}};
+/* inputs */
+async function go(id){close();buzz();try{const j=await post("/api/input",{id});if(!j.ok)toast("The TV didn't switch. Try again.")}catch(e){toast(LOST)}}
+$("inBtn").onclick=async()=>{show($("inS"),1);const box=$("inputs");box.textContent="Loading…";
+ try{const l=await(await api("/api/inputs")).json();box.textContent=l.length?"":"The TV didn't list any inputs.";
+  for(const i of l.sort((a,b)=>b.on-a.on)){const b=document.createElement("button"),s=document.createElement("span"),e=document.createElement("em");b.className="in"+(i.on?" live":"");s.textContent=i.name;if(i.port){const p=document.createElement("small");p.textContent=i.port;s.append(p)}e.textContent=i.on?"On now":"Nothing on";b.append(s,e);b.onclick=()=>go(i.id);box.append(b)}}catch(e){box.textContent=LOST}};
+/* sheets */
+function close(){document.querySelectorAll(".scrim").forEach(s=>show(s,0));if(document.activeElement)document.activeElement.blur()}
+document.querySelectorAll(".scrim").forEach(s=>s.addEventListener("click",e=>{if(e.target===s||e.target.closest("[data-close]"))close()}));
+$("findBtn").onclick=()=>{show($("findS"),1);$("findIn").value="";before="";delete $("findIn").dataset.spoken;$("findNote").textContent="";$("findIn").focus()};
+let talk,before="";const ask=async()=>{clearTimeout(talk);const text=$("findIn").value.trim();if(!text)return;$("findNote").textContent="Sending…";orb.think();try{const j=await post("/api/find",{text});if(j.ok){close();toast("Asked: "+text)}else $("findNote").textContent="The TV couldn't open Google."}catch(x){$("findNote").textContent=LOST}};
+$("findS").firstChild.onsubmit=e=>{e.preventDefault();ask()};
+/* dictation drops in whole words at once; typing adds a letter at a time and waits for Send */
+$("findIn").oninput=e=>{const v=e.target.value,spoken=Math.abs(v.length-before.length)>2||e.inputType==="insertDictationText"||e.inputType==="insertFromDictation";before=v;clearTimeout(talk);if(spoken||e.target.dataset.spoken){e.target.dataset.spoken=1;talk=setTimeout(ask,1800)}};
+let ty;$("typeBtn").onclick=()=>{show($("typeS"),1);$("typeIn").value="";post("/api/text",{text:""}).catch(()=>{});$("typeNote").textContent="";$("typeIn").focus()};
+const words=async enter=>{try{const j=await post("/api/text",enter?{text:$("typeIn").value,enter}:{text:$("typeIn").value});if(j.ok&&enter)close();$("typeNote").textContent=j.ok?"":j.error}catch(e){$("typeNote").textContent=LOST}};
+$("typeIn").oninput=()=>{clearTimeout(ty);ty=setTimeout(words,180)};$("typeS").firstChild.onsubmit=e=>{e.preventDefault();clearTimeout(ty);words(true)};
+$("fixBtn").onclick=()=>{if(!$("upd").dataset.on)$("updWhy").textContent=upd==="ready"?"New fixes are ready to install":upd||"Checks for new fixes from De Wet";$("linkWhy").textContent=link==="ready"?"They're working now":"Not connected right now"+(why?" ("+why+")":"");show($("fixS"),1)};
+$("addR").onclick=async()=>{close();buzz();try{const j=await post("/api/add-remote",{});toast(j.ok?"Follow the steps on the TV":"The TV couldn't open that page.")}catch(e){toast(LOST)}};
+let jarvis=true;$("jar").onclick=async()=>{const on=!jarvis;close();buzz();try{const j=await post("/api/jarvis",{on:on?"yes":"no"});if(!j.ok)throw 0;jarvis=on;jar();toast(on?"Our look is on":"The TV is back to normal")}catch(e){toast(LOST)}};
+const jar=()=>{$("jarT").textContent=jarvis?"Turn our TV look off":"Turn our TV look on";$("jarWhy").textContent=jarvis?"Back to Google's home screen, no Shorts limit. The remote keeps working":"Our home screen, the Xbox button and the Shorts limit"};
+$("fresh").onclick=async()=>{close();buzz();orb.power(false);$("appName").textContent="Starting fresh…";try{await post("/api/fresh",{});setTimeout(()=>{orb.power(true);asked=false;poll();toast("All fresh")},2600)}catch(e){orb.power(true);toast(LOST)}};
+$("upd").onclick=async()=>{buzz();$("updWhy").textContent="Looking for an update…";$("upd").dataset.on=1;try{await post("/api/update",{});for(let i=0;i<40;i++){await new Promise(r=>setTimeout(r,1500));if(document.hidden)continue;const u=(await(await api("/api/status")).json()).update||"";$("updWhy").textContent=u==="ready"?"Update ready":u||"All up to date";if(!u||/Press OK|didn't|wasn't|Couldn't/.test(u))break}}catch(e){$("updWhy").textContent="The remote is restarting. Give it a few seconds."}delete $("upd").dataset.on};
+$("again2").onclick=()=>{close();setup()};
+/* the arrows' one-time code */
+function setup(){show($("linkS"),1);show($("linkAsk"),1);show($("linkIn"),0);show($("linkGo"),0);$("linkNote").textContent=""}$("need").onclick=setup;
+$("linkAsk").onclick=async()=>{$("linkAsk").disabled=true;$("linkNote").textContent="Asking the TV…";try{const j=await post("/api/link/ask",{});$("linkNote").textContent=j.ok?"":j.error;if(j.ok){show($("linkAsk"),0);show($("linkIn"),1);show($("linkGo"),1);$("linkIn").value="";$("linkIn").focus()}}catch(e){$("linkNote").textContent=LOST}$("linkAsk").disabled=false};
+$("linkS").firstChild.onsubmit=async e=>{e.preventDefault();const code=$("linkIn").value.trim().toUpperCase();if(code.length!==6){$("linkNote").textContent="The code has 6 characters.";return}$("linkNote").textContent="Checking…";
+ try{const j=await post("/api/link/finish",{code});if(j.ok){close();show($("need"),0);toast("Done. The arrows now work in every app.");setTimeout(poll,1500)}else{$("linkNote").textContent=j.error;show($("linkAsk"),1);show($("linkIn"),0);show($("linkGo"),0)}}catch(x){$("linkNote").textContent=LOST}};
+function start(){show($("pair"),0);show($("app"),1);poll();load().catch(()=>{})}
+key?start():unpair();
+})()</script></body></html>

@@ -1,0 +1,46 @@
+{
+  "dock_apps": [
+    "com.netflix.ninja",
+    "com.amazon.amazonvideo.livingroom",
+    "com.cbs.ca",
+    "com.disney.disneyplus",
+    "ca.bellmedia.cravetv",
+    "com.google.android.youtube.tv"
+  ],
+  "columns": 6,
+  "rows_below_dock": 0,
+  "single_row": true,
+  "dock_band_all": true,
+  "dock_glass": true,
+  "dock_even_padding": true,
+  "dock_title": false,
+  "icon_only_buttons": true,
+  "icon_only_inputs": true,
+  "ambient_glow": false,
+  "app_glow": false,
+  "focus_overshoot": false,
+  "background_color": "#1B1815",
+  "wallpaper": true,
+  "wallpaper_true_color": true,
+  "wallpaper_rotation_minutes": 60,
+  "wallpaper_order": "sequential",
+  "wallpaper_moods": {
+    "morning": [
+      "001-morning.jpg"
+    ],
+    "evening": [
+      "002-evening.jpg"
+    ],
+    "night": [
+      "003-night.jpg"
+    ]
+  },
+  "home_idle_clock_minutes": 10,
+  "clock_wallpaper": true,
+  "clock_wallpaper_dim": 45,
+  "stock_home_redirect": "com.google.android.apps.tv.launcherx",
+  "key_filter": false,
+  "app_library": true,
+  "library_button": true,
+  "show_library_pill": false
+}

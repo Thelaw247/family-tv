@@ -1,0 +1,27 @@
+# RCA 4K SMART TV (Expressluck "Apollo Premium4K TV", marina, MediaTek m7332), Google TV on Android 11, RTM8.240226.001
+# Based on examples/caixun-apollo-premium-4k (same board and software). Everything is DISABLED, not uninstalled.
+# Keep this file: the undo needs it, in this folder.
+
+# Tracking, feedback and partner promos
+com.google.android.feedback
+com.google.android.partnersetup
+android.autoinstalls.config.google.gtvpai
+
+# Store demo mode, factory self-test, on-screen manual
+fusion.android.tv.demo
+com.express.fac.test
+com.expressluck.tvhelpmanual
+
+# Google leftovers
+com.google.android.play.games
+com.google.android.videos
+com.google.android.onetimeinitializer
+com.google.android.syncadapters.calendar
+com.google.android.apps.nbu.smartconnect.tv
+com.android.printspooler
+
+# Apps De Wet doesn't use
+com.dazn
+tv.pluto.android
+com.ionitech.airscreen
+com.pigeoncast.screen.mirroring.android.tv

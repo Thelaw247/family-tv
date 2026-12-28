@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Phone Remote</string>
+    <string name="service_name">Phone Remote</string>
+    <string name="service_description">Lets the remote page on your phone or computer press the remote\'s keys: the D-pad, OK, Back, Home and Turn off. It notes which app is in front, to name it on the page, and looks at the screen only when you type from the page, to find the text box that has focus. When a phone or computer that isn\'t paired opens the page, it shows the PIN in a corner of the screen.</string>
+</resources>

@@ -1,0 +1,15 @@
+build/
+.gradle/
+local.properties
+__pycache__/
+*.keystore
+*.jks
+# Written by the setup scripts, about one particular TV
+setup/scan/
+setup/after/
+setup/home-screen/
+setup/tv-check/
+setup/back-to-normal/
+setup/build-*.txt
+setup/xbox.png
+setup/switch-log.txt

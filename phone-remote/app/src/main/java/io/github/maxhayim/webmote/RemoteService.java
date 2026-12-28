@@ -1,0 +1,633 @@
+package io.github.maxhayim.webmote;
+
+import android.accessibilityservice.AccessibilityService;
+import android.content.ActivityNotFoundException;
+import android.content.Context;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.media.AudioManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import android.provider.Settings;
+import android.util.Log;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+
+import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * The remote's hands, and its server's home: while this accessibility service is on, the page is served on the home
+ * network. D-pad, OK, Back, Home and Turn off are the system's own global actions (Android 13 added the D-pad ones;
+ * before it, the D-pad moves the focus itself and OK clicks what has it);
+ * volume goes through the audio service. It listens only for which app comes to the front (to name it on the page),
+ * and reads the screen only when the page types: to find the text field that has focus. Apps that draw their own
+ * keyboard (YouTube) have no text field to fill, but take a search in a link, so Enter searches there.
+ */
+public class RemoteService extends AccessibilityService {
+    static final int PORT = 8080;
+
+    /** Apps with their own keyboard and a search link, by package: the link, before the search words. */
+    private static final Map<String, String> SEARCH_LINKS = new HashMap<>();
+
+    static {
+        // YouTube on TV, kids profiles included: it stays on the profile in use.
+        SEARCH_LINKS.put("com.google.android.youtube.tv", "https://www.youtube.com/results?search_query=");
+    }
+
+    static volatile RemoteService running;
+    private static Auth auth;
+
+    private Server server;
+    private PinCard pinCard;
+    private Nsd nsd;
+    private Standby standby;
+    private TvLink link;
+    private HouseRules rules;
+    private Updater updater;
+    private volatile String frontPackage;
+
+    static synchronized Auth auth(Context c) {
+        if (auth == null) {
+            SharedPreferences p = c.getApplicationContext().getSharedPreferences("webmote", Context.MODE_PRIVATE);
+            auth = new Auth(new Auth.Store() {
+                @Override
+                public String get(String key) {
+                    return p.getString(key, null);
+                }
+
+                @Override
+                public void put(String key, String value) {
+                    p.edit().putString(key, value).apply();
+                }
+            }, new SecureRandom());
+        }
+        return auth;
+    }
+
+    @Override
+    protected void onServiceConnected() {
+        super.onServiceConnected();
+        running = this;
+        pinCard = new PinCard(this);
+        server = new Server(this, auth(this));
+        nsd = new Nsd(this);
+        server.start(PORT, port -> nsd.start(tvName(), port, deviceId(this), kind()));
+        standby = new Standby(this);
+        standby.start();
+        SharedPreferences kept = getApplicationContext().getSharedPreferences("link", Context.MODE_PRIVATE);
+        link = new TvLink(new TvLink.Store() {
+            @Override
+            public String get(String key) {
+                return kept.getString(key, null);
+            }
+
+            @Override
+            public void put(String key, String value) {
+                kept.edit().putString(key, value).apply();
+            }
+        }, () -> new String[]{"127.0.0.1", Net.address(this)}, TvLink.PAIR_PORT, TvLink.REMOTE_PORT);
+        link.start();
+        rules = new HouseRules(this);
+        rules.start();
+        resting = getSharedPreferences("webmote", MODE_PRIVATE).getBoolean("resting", false);
+        updater = new Updater(this, keys);
+        updater.start();
+        IntentFilter console = new IntentFilter("com.dewetluus.tvremote.CONSOLE");
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(consoleTold, console, Context.RECEIVER_EXPORTED);
+        else registerReceiver(consoleTold, console);
+        IntentFilter test = new IntentFilter("com.dewetluus.tvremote.TEST");
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(tester, test, android.Manifest.permission.DUMP, null, Context.RECEIVER_EXPORTED);
+        else registerReceiver(tester, test, android.Manifest.permission.DUMP, null);
+    }
+
+    /** The home screen saying the games console came on or went off. Any app could send it, so it only lights a button. */
+    private final BroadcastReceiver consoleTold = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            Inputs.consoleIs(RemoteService.this, i.getStringExtra("on"));
+        }
+    };
+
+    /** The page's Talk from adb, for finding out why it doesn't work. Only adb and the system hold DUMP. */
+    private final BroadcastReceiver tester = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            if (i.hasExtra("jarvis")) jarvis(i.getBooleanExtra("jarvis", true));
+            if (isOrderedBroadcast()) setResultCode(resting ? 8 : 7);   // TV-ON-OFF on the laptop asks which it is
+            String ask = i.getStringExtra("ask");
+            if (ask != null) Log.i("TvOrb", "asked \"" + ask + "\": " + find(ask));
+        }
+    };
+
+    /** The keys the TV's own remote service presses, by the page's names (android.view.KeyEvent codes). */
+    private static final Map<String, Integer> KEYS = new HashMap<>();
+
+    static {
+        KEYS.put("up", KeyEvent.KEYCODE_DPAD_UP);
+        KEYS.put("down", KeyEvent.KEYCODE_DPAD_DOWN);
+        KEYS.put("left", KeyEvent.KEYCODE_DPAD_LEFT);
+        KEYS.put("right", KeyEvent.KEYCODE_DPAD_RIGHT);
+        KEYS.put("ok", KeyEvent.KEYCODE_DPAD_CENTER);
+        KEYS.put("back", KeyEvent.KEYCODE_BACK);
+        KEYS.put("home", KeyEvent.KEYCODE_HOME);
+        KEYS.put("vol_up", KeyEvent.KEYCODE_VOLUME_UP);
+        KEYS.put("vol_down", KeyEvent.KEYCODE_VOLUME_DOWN);
+        KEYS.put("mute", KeyEvent.KEYCODE_VOLUME_MUTE);
+        KEYS.put("play_pause", KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+        KEYS.put("next", KeyEvent.KEYCODE_MEDIA_NEXT);
+        KEYS.put("previous", KeyEvent.KEYCODE_MEDIA_PREVIOUS);
+        KEYS.put("rewind", KeyEvent.KEYCODE_MEDIA_REWIND);
+        KEYS.put("forward", KeyEvent.KEYCODE_MEDIA_FAST_FORWARD);
+        KEYS.put("input", KeyEvent.KEYCODE_TV_INPUT);
+        KEYS.put("menu", KeyEvent.KEYCODE_MENU);
+    }
+
+    TvLink link() {
+        return link;
+    }
+
+    /** Standby switched on or off on Webmote's screen. */
+    void standbyChanged() {
+        if (Standby.enabled(this)) standby.hold();
+        else standby.release();
+    }
+
+    @Override
+    public void onAccessibilityEvent(AccessibilityEvent e) {
+        if (e.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || e.getPackageName() == null) return;
+        String pkg = e.getPackageName().toString();
+        // Dialogs and the volume bar come and go over the app; keep the app.
+        if (!pkg.equals("android") && !pkg.equals("com.android.systemui") && !pkg.equals(getPackageName())) {
+            guardHome(pkg, frontPackage == null ? "" : frontPackage);
+            frontPackage = pkg;
+            if (rules != null && !resting) rules.front(pkg);
+        }
+    }
+
+    @Override
+    public void onInterrupt() {
+    }
+
+    @Override
+    public void onDestroy() {
+        TvLink last = link;
+        if (last != null) new Thread(last::stop, "tv-link-stop").start(); // closing a socket is network work
+        if (rules != null) rules.stop();
+        if (updater != null) updater.stop();
+        try {
+            unregisterReceiver(consoleTold);
+            unregisterReceiver(tester);
+        } catch (IllegalArgumentException e) {
+            // Never got as far as listening.
+        }
+        if (standby != null) standby.stop();
+        if (nsd != null) nsd.stop();
+        if (server != null) server.stop();
+        if (pinCard != null) pinCard.hide();
+        if (running == this) running = null;
+        super.onDestroy();
+    }
+
+    /**
+     * This device's own id, made up once and kept: Home Assistant tells TVs apart by it, as their names and addresses
+     * can change. Random, so it says nothing about the device.
+     */
+    static synchronized String deviceId(Context c) {
+        SharedPreferences p = c.getApplicationContext().getSharedPreferences("webmote", Context.MODE_PRIVATE);
+        String id = p.getString("id", null);
+        if (id == null) {
+            byte[] raw = new byte[8];
+            new SecureRandom().nextBytes(raw);
+            id = Auth.hex(raw);
+            p.edit().putString("id", id).apply();
+        }
+        return id;
+    }
+
+    /** The PIN in a corner of the TV, for a device on the pairing page. */
+    void showPin() {
+        String pin = auth(this).pin();
+        if (pin != null) pinCard.show(pin);
+    }
+
+    void hidePin() {
+        pinCard.hide();
+    }
+
+    int port() {
+        return server == null ? -1 : server.port();
+    }
+
+    /** One remote button; false for an unknown name or one the TV refused. */
+    boolean press(String key) {
+        // Home is De Wet's home screen, opened directly: Android's own Home key goes to Google's first.
+        if (key.equals("home") && goHome()) return true;
+        // A real key press, wherever the TV allowed it; the ways below stand in until then.
+        Integer code = KEYS.get(key);
+        if (code != null && (keys.press(code) || link.press(code))) return true;
+        AudioManager audio = getSystemService(AudioManager.class);
+        switch (key) {
+            case "up": return dpad(GLOBAL_ACTION_DPAD_UP, View.FOCUS_UP);
+            case "down": return dpad(GLOBAL_ACTION_DPAD_DOWN, View.FOCUS_DOWN);
+            case "left": return dpad(GLOBAL_ACTION_DPAD_LEFT, View.FOCUS_LEFT);
+            case "right": return dpad(GLOBAL_ACTION_DPAD_RIGHT, View.FOCUS_RIGHT);
+            case "ok": return dpad(GLOBAL_ACTION_DPAD_CENTER, 0);
+            case "back": return performGlobalAction(GLOBAL_ACTION_BACK);
+            case "home": return performGlobalAction(GLOBAL_ACTION_HOME);
+            case "recents": return performGlobalAction(GLOBAL_ACTION_RECENTS);
+            case "off": return performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN);
+            case "on": return keys.press(KeyEvent.KEYCODE_WAKEUP) || standby.wake();
+            case "power": return isScreenOn() ? performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) : standby.wake();
+            case "vol_up": return volume(audio, AudioManager.ADJUST_RAISE);
+            case "vol_down": return volume(audio, AudioManager.ADJUST_LOWER);
+            case "mute": return volume(audio, AudioManager.ADJUST_TOGGLE_MUTE);
+            case "play_pause": return media(audio, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+            case "next": return media(audio, KeyEvent.KEYCODE_MEDIA_NEXT);
+            case "previous": return media(audio, KeyEvent.KEYCODE_MEDIA_PREVIOUS);
+            case "settings":
+                return start(new Intent(Settings.ACTION_SETTINGS));
+            default:
+                return false;
+        }
+    }
+
+    /**
+     * Volume up, down or mute. Some Android 9 and 10 TV ROMs route volume through a vendor service, where
+     * {@code adjustStreamVolume} throws or goes through without moving the level; there, each other way of asking is
+     * tried in turn until the level moves. Newer TVs only get the first, so a TV that hands volume to a sound bar
+     * (where the level here never moves) doesn't get every press twice.
+     */
+    private boolean volume(AudioManager audio, int direction) {
+        int before = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+        try {
+            audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI);
+            if (Build.VERSION.SDK_INT >= 30 || moved(audio, before, direction)) return true;
+        } catch (RuntimeException e) {
+            if (Build.VERSION.SDK_INT >= 30) return false;
+        }
+        if (direction == AudioManager.ADJUST_TOGGLE_MUTE) {
+            try {
+                audio.setStreamMute(AudioManager.STREAM_MUSIC, !audio.isStreamMute(AudioManager.STREAM_MUSIC));
+                return true;
+            } catch (RuntimeException e) {
+                return false;
+            }
+        }
+        try {
+            // What the ROM's own volume panel calls; it picks the stream itself.
+            audio.adjustSuggestedStreamVolume(direction, AudioManager.USE_DEFAULT_STREAM_TYPE, AudioManager.FLAG_SHOW_UI);
+            if (moved(audio, before, direction)) return true;
+        } catch (RuntimeException e) {
+            // Not that one either.
+        }
+        int code = direction == AudioManager.ADJUST_RAISE ? KeyEvent.KEYCODE_VOLUME_UP : KeyEvent.KEYCODE_VOLUME_DOWN;
+        long t = SystemClock.uptimeMillis();
+        audio.dispatchMediaKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0));
+        audio.dispatchMediaKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0));
+        if (moved(audio, before, direction)) return true;
+        int max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+        int wanted = Math.max(0, Math.min(max, before + (direction == AudioManager.ADJUST_RAISE ? 1 : -1)));
+        try {
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, wanted, AudioManager.FLAG_SHOW_UI);
+            return true;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** Media volume to {@code level} (0 to the TV's maximum, as in the status); false when the TV refused. */
+    boolean setVolume(int level) {
+        AudioManager audio = getSystemService(AudioManager.class);
+        int max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+        try {
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, Math.min(level, max), AudioManager.FLAG_SHOW_UI);
+            return true;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    private static boolean moved(AudioManager audio, int before, int direction) {
+        int now = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+        return direction == AudioManager.ADJUST_RAISE ? now > before : now < before;
+    }
+
+    /**
+     * One D-pad key ({@code direction} 0: OK). Android 12 and older have no D-pad actions for accessibility services, so
+     * there it moves the focus to the next view that way, scrolling the list when there's none on screen, and OK clicks
+     * the focused view (or the nearest clickable one around it). Apps that draw their own screen don't follow that.
+     */
+    private boolean dpad(int action, int direction) {
+        if (Build.VERSION.SDK_INT >= 33) return performGlobalAction(action);
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null) return false;
+        AccessibilityNodeInfo f = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+        if (f == null) {
+            AccessibilityNodeInfo first = firstFocusable(root, 0);
+            return first != null && first.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+        }
+        if (direction == 0) {
+            for (AccessibilityNodeInfo n = f; n != null; n = n.getParent()) {
+                if (n.isClickable()) return n.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+            }
+            return false;
+        }
+        AccessibilityNodeInfo next = f.focusSearch(direction);
+        if (next != null && !next.equals(f)) return next.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+        boolean forward = direction == View.FOCUS_DOWN || direction == View.FOCUS_RIGHT;
+        for (AccessibilityNodeInfo n = f.getParent(); n != null; n = n.getParent()) {
+            if (n.isScrollable()) {
+                return n.performAction(forward ? AccessibilityNodeInfo.ACTION_SCROLL_FORWARD : AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD);
+            }
+        }
+        return false;
+    }
+
+    private static AccessibilityNodeInfo firstFocusable(AccessibilityNodeInfo n, int depth) {
+        if (n == null || depth > 30) return null;
+        if (n.isFocusable() && n.isVisibleToUser()) return n;
+        for (int i = 0; i < n.getChildCount(); i++) {
+            AccessibilityNodeInfo found = firstFocusable(n.getChild(i), depth + 1);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    /** Puts {@code text} in the focused text field (all of it, replacing what was there); false when none has focus. */
+    boolean type(String text) {
+        AccessibilityNodeInfo field = focusedField();
+        if (field == null) return typeAsKeys(text);
+        Bundle args = new Bundle();
+        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
+        return field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+    }
+
+    /**
+     * The keyboard's Enter (search, go) in the focused text field, after putting {@code text} in it when given. With no
+     * text field, in an app that searches by link, searches there for {@code text}.
+     */
+    boolean enter(String text) {
+        AccessibilityNodeInfo field = focusedField();
+        if (field == null) {
+            if (text == null) return false;
+            return search(text) || type(text) && keys.press(KeyEvent.KEYCODE_ENTER);
+        }
+        if (text != null && !type(text)) return false;
+        if (Build.VERSION.SDK_INT >= 30) {
+            return field.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId());
+        }
+        return clickSearchButton();
+    }
+
+    /**
+     * Android 9 and 10 have no Enter action for accessibility services, so this clicks the app's own search, send or
+     * go button instead, found by its label or description among the clickable views on screen; false when there's none.
+     */
+    private boolean clickSearchButton() {
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null) return false;
+        List<AccessibilityNodeInfo> buttons = new ArrayList<>();
+        collectClickable(root, buttons, 0);
+        for (AccessibilityNodeInfo b : buttons) {
+            for (CharSequence label : new CharSequence[] {b.getText(), b.getContentDescription()}) {
+                if (label == null) continue;
+                String l = label.toString().trim().toLowerCase(Locale.ROOT);
+                for (String name : new String[] {"search", "send", "go", "enter"}) {
+                    if ((l.equals(name) || l.endsWith(" " + name)) && b.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static void collectClickable(AccessibilityNodeInfo n, List<AccessibilityNodeInfo> out, int depth) {
+        if (n == null || depth > 20 || out.size() > 200) return;
+        if (n.isClickable() && n.isVisibleToUser()) out.add(n);
+        for (int i = 0; i < n.getChildCount(); i++) collectClickable(n.getChild(i), out, depth + 1);
+    }
+
+    /** Whether the app in front has no text field to type into but searches on Enter. */
+    boolean searchesOnEnter() {
+        return focusedField() == null && SEARCH_LINKS.containsKey(String.valueOf(front()));
+    }
+
+    private boolean search(String text) {
+        String pkg = front(), link = pkg == null ? null : SEARCH_LINKS.get(pkg);
+        if (link == null || text.trim().isEmpty()) return false;
+        return start(new Intent(Intent.ACTION_VIEW, Uri.parse(link + Uri.encode(text.trim()))).setPackage(pkg));
+    }
+
+    private AccessibilityNodeInfo focusedField() {
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        AccessibilityNodeInfo f = root == null ? null : root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+        return f != null && f.isEditable() ? f : null;
+    }
+
+    private static final String HOME = "com.gathin.tvhome", GOOGLE_HOME = "com.google.android.apps.tv.launcherx";
+    private final Keys keys = new Keys(KeyHelper.PORT);
+
+    private String typed = "";
+
+    /** For apps that draw their own keyboard: only what changed since last time, as key presses. "" starts over. */
+    private synchronized boolean typeAsKeys(String text) {
+        if (!keys.ready()) return false;
+        int same = 0;
+        while (same < typed.length() && same < text.length() && typed.charAt(same) == text.charAt(same)) same++;
+        if (text.isEmpty()) {
+            typed = "";
+            return true;
+        }
+        for (int i = typed.length(); i > same; i--) keys.press(KeyEvent.KEYCODE_DEL);
+        boolean done = same == text.length() || keys.type(text.substring(same));
+        typed = text;
+        return done;
+    }
+
+    /** Several buttons in the order they were pressed. */
+    boolean pressAll(String names) {
+        boolean done = true;
+        int n = 0;
+        for (String name : names.split(",")) if (++n <= 60) done &= press(name);
+        return done;
+    }
+
+    /** Whether a box on the TV is waiting for words. */
+    private boolean wantsWords() {
+        AccessibilityNodeInfo f = focusedField();
+        return f != null;
+    }
+
+    /** Look for a new version, and put it in. */
+    void update() {
+        if (updater != null) updater.now();
+    }
+
+    /** Everything as if just switched on: every app closed, the button links made anew, and Home. */
+    void startFresh() {
+        keys.reset();
+        TvLink l = link;
+        new Thread(() -> {
+            l.stop();
+            l.start();
+        }, "fresh").start();
+        goHome();
+        if (rules != null) rules.closeAll();
+    }
+
+    /** Our home screen and the house rules switched off: the TV is as it came, and only the remote still works. */
+    private volatile boolean resting;
+
+    boolean jarvis(boolean on) {
+        resting = !on;
+        getSharedPreferences("webmote", MODE_PRIVATE).edit().putBoolean("resting", !on).apply();
+        sendBroadcast(new Intent(HOME + ".SWITCH").setPackage(HOME).putExtra("on", on));
+        main.removeCallbacks(notGoogles);
+        if (!on) {
+            Inputs.consoleIs(this, null);
+            if (rules != null) rules.rest();
+        }
+        return goHome();
+    }
+
+    private volatile long searchedAt = -60_000;
+
+    /** Our home screen; false where it isn't installed. CATEGORY_HOME without ACTION_MAIN: back to the first tile. */
+    boolean goHome() {
+        if (resting) return performGlobalAction(GLOBAL_ACTION_HOME);
+        return start(new Intent().setClassName(HOME, HOME + ".MainActivity").addCategory(Intent.CATEGORY_HOME)
+                .addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED));
+    }
+
+    private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable notGoogles = () -> {
+        if (GOOGLE_HOME.equals(front())) goHome();
+    };
+
+    /** A second guard, besides the home screen's own: Google's home never stays, unless it is showing search results. */
+    private void guardHome(String pkg, String before) {
+        main.removeCallbacks(notGoogles);
+        if (resting) return;
+        // From page to page of search results counts as staying, not as coming home.
+        if (!pkg.equals(GOOGLE_HOME) || pkg.equals(before) || "com.google.android.katniss".equals(before)) return;
+        if (android.os.SystemClock.elapsedRealtime() - searchedAt < 30_000) return;
+        main.postDelayed(notGoogles, 700);
+    }
+
+    /** Whether arrows and OK are real button presses now, which apps like YouTube need. */
+    boolean realKeys() {
+        return keys.ready() || "ready".equals(link.state());
+    }
+
+    /** Google's own search on the TV, for shows, films and apps. */
+    boolean find(String text) {
+        searchedAt = android.os.SystemClock.elapsedRealtime();
+        // The results come up in Google's own home screen, slowly on this TV: ours must not take that for a stray Home.
+        sendBroadcast(new Intent(HOME + ".ASKED").setPackage(HOME));
+        Intent search = new Intent("android.search.action.GLOBAL_SEARCH").putExtra("query", text);
+        // The Assistant by name, or Android may ask which app should search.
+        return start(new Intent(search).setPackage("com.google.android.katniss")) || start(search);
+    }
+
+    /** The TV's own page for adding a Bluetooth remote. */
+    boolean addRemote() {
+        return start(new Intent("com.google.android.intent.action.CONNECT_INPUT"))
+                || start(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS));
+    }
+
+    boolean launch(String pkg) {
+        Intent i = getPackageManager().getLeanbackLaunchIntentForPackage(pkg);
+        if (i == null) i = getPackageManager().getLaunchIntentForPackage(pkg);
+        // Closed apps open afresh, not where they were left.
+        if (i != null && !pkg.equals(front()) && HouseRules.closes(this, pkg)) i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        return i != null && start(i);
+    }
+
+    private boolean start(Intent i) {
+        try {
+            startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return true;
+        } catch (ActivityNotFoundException | SecurityException e) {
+            return false;
+        }
+    }
+
+    private boolean isScreenOn() {
+        PowerManager power = getSystemService(PowerManager.class);
+        return power == null || power.isInteractive();
+    }
+
+    /** A media key, to whichever app is playing. */
+    private static boolean media(AudioManager audio, int code) {
+        long t = SystemClock.uptimeMillis();
+        audio.dispatchMediaKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0));
+        audio.dispatchMediaKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0));
+        return true;
+    }
+
+    /**
+     * "tv" for a TV, "touch" for anything else: a car head unit or a tablet, which get the touch layout on the page and
+     * their phone-style apps.
+     */
+    String kind() {
+        return Apps.isTv(this) ? "tv" : "touch";
+    }
+
+    /** The name the TV goes by in its settings, for the page title and the API. */
+    String tvName() {
+        String name = Settings.Global.getString(getContentResolver(), Settings.Global.DEVICE_NAME);
+        return name == null || name.trim().isEmpty() ? "TV" : name.trim();
+    }
+
+    /** The app in front: the window's, when the TV says; window events alone miss some returns to the home screen. */
+    private String front() {
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        String pkg = root != null && root.getPackageName() != null ? root.getPackageName().toString() : frontPackage;
+        return pkg != null && (pkg.equals("com.android.systemui") || pkg.equals(getPackageName())) ? frontPackage : pkg;
+    }
+
+    String status() {
+        AudioManager audio = getSystemService(AudioManager.class);
+        String app = "";
+        String pkg = front();
+        if (pkg != null) {
+            try {
+                ApplicationInfo ai = getPackageManager().getApplicationInfo(pkg, 0);
+                app = getPackageManager().getApplicationLabel(ai).toString();
+            } catch (PackageManager.NameNotFoundException ignored) {
+                // Uninstalled since.
+            }
+        }
+        return "{\"tv\":" + Json.quote(tvName())
+                + ",\"id\":" + Json.quote(deviceId(this))
+                + ",\"kind\":" + Json.quote(kind())
+                + ",\"version\":" + Json.quote(BuildConfig.VERSION_NAME)
+                + ",\"screen\":" + isScreenOn()
+                + ",\"standby\":" + Standby.enabled(this)
+                + ",\"link\":" + Json.quote(keys.ready() ? "ready" : link.state())
+                + ",\"linkProblem\":" + Json.quote(link.problem())
+                + ",\"update\":" + Json.quote(updater == null ? "" : updater.state())
+                + ",\"jarvis\":" + !resting
+                + ",\"typing\":" + wantsWords()
+                + ",\"shorts\":" + (rules == null ? 0 : rules.shortsMinutes())
+                + ",\"console\":" + Json.quote(Inputs.consoleOn())
+                + ",\"app\":" + Json.quote(app)
+                + ",\"pkg\":" + Json.quote(pkg == null ? "" : pkg)
+                + ",\"volume\":" + audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+                + ",\"max\":" + audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                + ",\"muted\":" + audio.isStreamMute(AudioManager.STREAM_MUSIC) + "}";
+    }
+}
