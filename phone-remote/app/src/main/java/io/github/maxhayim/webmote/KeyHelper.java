@@ -104,8 +104,60 @@ public final class KeyHelper {
         try (BufferedReader r = new BufferedReader(new java.io.InputStreamReader(p.getInputStream()))) {
             StringBuilder said = new StringBuilder();
             for (String line; (line = r.readLine()) != null && said.length() < 2_000; ) said.append(line).append(' ');
-            return said.toString().trim();
+            String all = said.toString().trim();
+            if (all.startsWith("Success")) {
+                Thread t = new Thread(KeyHelper::wakeRemote);
+                t.setDaemon(true);
+                t.start();
+            }
+            return all;
         }
+    }
+
+    private static final String REMOTE = "com.dewetluus.tvremote/io.github.maxhayim.webmote.RemoteService";
+    /** Off the list of services and back on it: Android then starts one it had given up on. */
+    private static final String AGAIN = "s=$(settings get secure enabled_accessibility_services); "
+            + "case \":$s:\" in *:" + REMOTE + ":*) ;; *) exit;; esac; "   // someone switched it off on purpose
+            + "r=$(echo \"$s\" | tr ':' '\\n' | grep -v '^" + REMOTE + "$' | tr '\\n' ':' | sed 's/:*$//'); "
+            + "if [ -n \"$r\" ]; then settings put secure enabled_accessibility_services \"$r\"; "
+            + "else settings delete secure enabled_accessibility_services; fi; sleep 2; "
+            + "settings put secure enabled_accessibility_services \"" + REMOTE + "${r:+:$r}\"; "
+            + "settings put secure accessibility_enabled 1";
+
+    /**
+     * Replacing the remote's app ends it, and Android sometimes leaves its service off afterwards: then nobody in the
+     * house has a remote. This process outlives the update, so it looks whether the page came back.
+     */
+    private static void wakeRemote() {
+        try {
+            for (int tries = 0; tries < 4; tries++) {
+                Thread.sleep(10_000);
+                if (serving()) return;
+                new ProcessBuilder("sh", "-c", AGAIN).redirectErrorStream(true).redirectOutput(new java.io.File("/dev/null")).start().waitFor();
+            }
+        } catch (IOException | InterruptedException e) {
+            // Nothing more to try from here.
+        }
+    }
+
+    private static boolean serving() throws IOException {
+        for (String file : new String[]{"/proc/net/tcp6", "/proc/net/tcp"}) {
+            try (BufferedReader r = new BufferedReader(new FileReader(file))) {
+                if (serving(r)) return true;
+            } catch (java.io.FileNotFoundException e) {
+                // no IPv6 here
+            }
+        }
+        return false;
+    }
+
+    /** Whether something listens (state 0A) on the page's port, 8080. */
+    static boolean serving(BufferedReader table) throws IOException {
+        for (String line; (line = table.readLine()) != null; ) {
+            String[] f = line.trim().split("\\s+");
+            if (f.length > 3 && f[1].endsWith(":1F90") && f[3].equals("0A")) return true;
+        }
+        return false;
     }
 
     /** The user id behind a loopback connection from {@code port}, or -1. */

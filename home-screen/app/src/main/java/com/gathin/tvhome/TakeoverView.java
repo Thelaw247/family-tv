@@ -380,6 +380,15 @@ public class TakeoverView extends TextureView implements TextureView.SurfaceText
         fieldFrame = 0;
         if (size == null) measure();
         sized(size[1]);
+        // Each pass once, unseen: a chip finishes preparing a program the first time it is used, and that takes a moment.
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fieldFrame);
+        for (float way = -1f; way <= 1f; way += 2f) {
+            pass(fieldPass, fieldW, fieldH, 0.6f, way, 0f, 1f);
+        }
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
+        for (float way = -1f; way <= 1f; way += 2f) pass(paintPass, 64, 64, 0.6f, way, 0f, 1f);
+        pass(glowPass, 64, 64, 1.3f, 1f, 0f, 0f);
+        GLES30.glFinish();
         if (size[0] < 1f) {
             // The surface is made anew at its own size, so there is never a frame of one size shown at another.
             EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT);
@@ -505,7 +514,7 @@ public class TakeoverView extends TextureView implements TextureView.SurfaceText
         Log.i(ConsoleMode.TAG, "takeover: goo " + first + " ms, sharp parts " + second + " ms, so " + size[0] + " and " + size[1]);
     }
 
-    private long framesSince, lastSwap;
+    private long framesSince, lastSwap, longestAt;
     private int frames, late, longest;
 
     private void render() {
@@ -553,13 +562,16 @@ public class TakeoverView extends TextureView implements TextureView.SurfaceText
         int gap = (int) (now - lastSwap);
         lastSwap = now;
         if (frames > 0) {
-            longest = Math.max(longest, gap);
+            if (gap > longest) {
+                longest = gap;
+                longestAt = now - framesSince;
+            }
             if (gap > (steady ? 50 : 25)) late++;
         }
         boolean over = steady ? wasSteady ? frames >= 300 : frames > 0 : wasSteady && frames > 0;
         if (over) {
             Log.i(ConsoleMode.TAG, (wasSteady ? "veins: " : "takeover: ") + frames + " frames in " + (now - framesSince)
-                    + " ms, " + late + " late, longest wait " + longest + " ms");
+                    + " ms, " + late + " late, longest wait " + longest + " ms, " + longestAt + " ms in");
         }
         if (over || steady != wasSteady) frames = late = longest = 0;
         if (frames++ == 0) framesSince = now;

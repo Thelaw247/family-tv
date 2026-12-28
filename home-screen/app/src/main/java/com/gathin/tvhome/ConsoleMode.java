@@ -222,7 +222,8 @@ final class ConsoleMode {
             try {
                 scene.load();
                 takeover.load();
-                ownPicture();
+                Bitmap own = ownPicture();
+                if (own != null) own.prepareToDraw();   // on the chip already when it is first drawn
             } catch (java.io.IOException | RuntimeException | OutOfMemoryError e) {
                 Log.w(TAG, "console art", e);
                 return;

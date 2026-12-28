@@ -43,9 +43,6 @@ import java.util.Set;
 final class Updater {
     static final String TAG = "Updater", REPO = "https://github.com/Thelaw247/family-tv/releases/";
     static final String[] APPS = {"com.gathin.tvhome", "com.dewetluus.tvremote"};   // this one last: it ends itself
-    /** De Wet's switch from far away: "look": "on" or "off". Obeyed once each time the file changes, so the house can still choose. */
-    private static final String SWITCH = "https://raw.githubusercontent.com/Thelaw247/family-tv/main/switch.json";
-    private static final long SWITCH_MS = 300_000;
     private static final long FIRST_MS = 90_000, EVERY_MS = 3_600_000, SETTLE_MS = 60_000;
     private static final int MOST_BYTES = 60 << 20;
     private static final String DONE = "com.dewetluus.tvremote.INSTALLED";
@@ -67,19 +64,16 @@ final class Updater {
         thread.start();
         handler = new Handler(thread.getLooper());
         handler.postDelayed(hourly, FIRST_MS);
-        handler.postDelayed(farSwitch, 20_000);
         IntentFilter own = new IntentFilter(DONE);
         if (Build.VERSION.SDK_INT >= 33) service.registerReceiver(installed, own, null, handler, Context.RECEIVER_NOT_EXPORTED);
         else service.registerReceiver(installed, own, service.getPackageName() + ".UPDATES", handler);
         service.registerReceiver(screenOff, new IntentFilter(Intent.ACTION_SCREEN_OFF), null, handler);
-        service.registerReceiver(screenOn, new IntentFilter(Intent.ACTION_SCREEN_ON), null, handler);
     }
 
     void stop() {
         try {
             service.unregisterReceiver(installed);
             service.unregisterReceiver(screenOff);
-            service.unregisterReceiver(screenOn);
         } catch (IllegalArgumentException e) {
             // Never registered.
         }
@@ -123,45 +117,6 @@ final class Updater {
             handler.postDelayed(quietly, SETTLE_MS);
         }
     };
-
-    private final Runnable farSwitch = new Runnable() {
-        @Override
-        public void run() {
-            readSwitch();
-            handler.removeCallbacks(this);
-            handler.postDelayed(this, SWITCH_MS);
-        }
-    };
-
-    private final BroadcastReceiver screenOn = new BroadcastReceiver() {
-        @Override
-        public void onReceive(Context c, Intent i) {
-            handler.removeCallbacks(farSwitch);
-            handler.postDelayed(farSwitch, 8_000);   // the Wi-Fi is back by then
-        }
-    };
-
-    private void readSwitch() {
-        try {
-            String text = new String(fetch(SWITCH, 1 << 12), "UTF-8").trim(), look = new JSONObject(text).getString("look");
-            android.content.SharedPreferences kept = service.getSharedPreferences("webmote", Context.MODE_PRIVATE);
-            String last = kept.getString("switch", null);
-            Boolean change = switched(last, text, look);
-            if (!text.equals(last)) kept.edit().putString("switch", text).apply();
-            if (change == null) return;
-            Log.i(TAG, "switched " + look + " from afar");
-            service.jarvis(change);
-        } catch (IOException | JSONException | RuntimeException e) {
-            // No network, or the file is being edited: next time.
-        }
-    }
-
-    /** true or false to switch on or off, null to leave it. The first time the file is seen only "off" counts. */
-    static Boolean switched(String last, String text, String look) {
-        if (text.equals(last)) return null;
-        if (look.equals("off")) return false;
-        return look.equals("on") && last != null ? true : null;
-    }
 
     // ---- looking ----------------------------------------------------------------------------------------------
 

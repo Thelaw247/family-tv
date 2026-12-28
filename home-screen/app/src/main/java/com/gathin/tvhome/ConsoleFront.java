@@ -54,6 +54,7 @@ public class ConsoleFront extends View {
         p.setColor(GREEN);
         p.setShadowLayer(30, 0, 0, GREEN);
         new Canvas(drop).drawCircle(68, 68, 34, p);
+        for (Bitmap b : new Bitmap[]{dot, spark, drop}) b.prepareToDraw();
     }
 
     /** The button's own words and lettering, so nothing shifts when the real one takes over. */

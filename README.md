@@ -14,13 +14,14 @@ Off means Google's own home screen, with no Shorts limit and no apps being close
 
 - **On a phone at home**: the round arrow on the remote, then "Turn our TV look off" (or on).
 - **On the laptop at home**: `setup/TV-ON-OFF.cmd`. This one also turns the TV's extra apps back on.
-- **From anywhere**: change `on` to `off` in [switch.json](https://github.com/Thelaw247/family-tv/edit/main/switch.json) and save. The TV looks every few minutes while it is awake. It obeys each change once, so people at home can still switch it back.
+
+There is no way to switch it from outside the house, on purpose.
 
 ## Status
 
-It ran on an RCA 4K Google TV (Android 11) on 27 December 2026.
+It runs on an RCA 4K Google TV (Android 11), last checked on 27 December 2026.
 
-The code here is newer than the release and has not run on a TV yet. It has the phone and from-anywhere switches, a lighter takeover animation, quicker console detection, a fix for asking Google, and a button for adding a Bluetooth remote. `setup/8-TV-CHECK.cmd` tries most of it.
+If the phone remote stops loading after an update, `setup/FIX-REMOTE.cmd` starts it again.
 
 ## What is where
 
@@ -29,7 +30,6 @@ The code here is newer than the release and has not run on a TV yet. It has the 
 | `home-screen/` | The Android app for the home screen |
 | `phone-remote/` | The Android app that runs the remote |
 | `setup/` | Windows scripts, numbered in the order to run them, and `TV-ON-OFF` |
-| `switch.json` | The on and off switch the TV reads |
 | `design/` | The animation preview, the program that grows the veins, and the source of the remote's page |
 
 ## Putting it back on a TV

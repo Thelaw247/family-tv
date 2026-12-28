@@ -25,7 +25,9 @@ public class ConsoleView extends View {
         if (scene != null) return;
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inScaled = false;
-        scene = BitmapFactory.decodeResource(getResources(), R.drawable.console_scene, o);
+        Bitmap read = BitmapFactory.decodeResource(getResources(), R.drawable.console_scene, o);
+        if (read != null) read.prepareToDraw();
+        scene = read;
     }
 
     void show(float amount) {
